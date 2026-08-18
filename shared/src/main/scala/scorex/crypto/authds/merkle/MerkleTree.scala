@@ -119,7 +119,7 @@ class MerkleTree[D <: Digest] private (leaves: Vector[Leaf[D]])(implicit val hf:
     }
 
     if (indices.nonEmpty && indices.forall(index => index >= 0 && index < length)) {
-      val hashes: Seq[Digest] = leafHashes
+      val hashes: Seq[Digest] = leafHashes.map(_.clone.asInstanceOf[Digest])
       val normalized_indices = indices.distinct.sorted
       val multiproof = loop(normalized_indices, hashes)
       Some(BatchMerkleProof(normalized_indices zip (normalized_indices map hashes.apply), multiproof))
@@ -167,7 +167,9 @@ object MerkleTree {
     */
   def apply[D <: Digest](payload: Seq[LeafData])
                         (implicit hf: CryptographicHash[D]): MerkleTree[D] = {
-    new MerkleTree(payload.map(d => Leaf(d)).toVector)(hf)
+    val leaves = payload.map(d => Leaf(d)).toVector
+    leaves.foreach(_.hash)
+    new MerkleTree(leaves)(hf)
   }
 
   @tailrec

@@ -152,6 +152,56 @@ class MerkleTreeSpecification extends AnyPropSpec with ScalaCheckDrivenPropertyC
     }
   }
 
+  property("Tree root remains stable after caller mutation of leaf data") {
+    val first = Array.fill[Byte](LeafSize)(1: Byte)
+    val second = Array.fill[Byte](LeafSize)(2: Byte)
+    val expectedRoot = MerkleTree(Seq(
+      LeafData @@ Array.fill[Byte](LeafSize)(1: Byte),
+      LeafData @@ Array.fill[Byte](LeafSize)(2: Byte)
+    )).rootHash
+    val tree = MerkleTree(Seq(LeafData @@ first, LeafData @@ second))
+
+    first(0) = (9: Byte)
+
+    tree.rootHash.sameElements(expectedRoot) shouldBe true
+  }
+
+  property("Batch proof indices do not expose tree hashes to mutation") {
+    val first = LeafData @@ Array.fill[Byte](LeafSize)(1: Byte)
+    val second = LeafData @@ Array.fill[Byte](LeafSize)(2: Byte)
+    val expectedRoot = MerkleTree(Seq(
+      LeafData @@ Array.fill[Byte](LeafSize)(1: Byte),
+      LeafData @@ Array.fill[Byte](LeafSize)(2: Byte)
+    )).rootHash
+    val expectedFirstHash = Leaf(
+      LeafData @@ Array.fill[Byte](LeafSize)(1: Byte)
+    ).hash
+    val tree = MerkleTree(Seq(first, second))
+    tree.indexByElementHash(expectedFirstHash) shouldBe Some(0)
+    val proof = tree.proofByIndices(Seq(0)).get
+
+    proof.indices.head._2(0) = (proof.indices.head._2(0) ^ 1).toByte
+
+    val rootUnchanged = tree.rootHash.sameElements(expectedRoot)
+    val lookupUnchanged = tree.indexByElementHash(expectedFirstHash)
+    (rootUnchanged, lookupUnchanged) shouldBe ((true, Some(0)))
+  }
+
+  property("Batch proof siblings do not expose tree hashes to mutation") {
+    val first = LeafData @@ Array.fill[Byte](LeafSize)(1: Byte)
+    val second = LeafData @@ Array.fill[Byte](LeafSize)(2: Byte)
+    val expectedRoot = MerkleTree(Seq(
+      LeafData @@ Array.fill[Byte](LeafSize)(1: Byte),
+      LeafData @@ Array.fill[Byte](LeafSize)(2: Byte)
+    )).rootHash
+    val tree = MerkleTree(Seq(first, second))
+    val proof = tree.proofByIndices(Seq(0)).get
+
+    proof.proofs.head._1(0) = (proof.proofs.head._1(0) ^ 1).toByte
+
+    tree.rootHash.sameElements(expectedRoot) shouldBe true
+  }
+
   property("Batch proof generation by negative indices") {
     val d = (0 until 5).map(_ => LeafData @@ scorex.utils.Random.randomBytes(LeafSize))
     val tree = MerkleTree(d)
